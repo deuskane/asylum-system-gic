@@ -20,6 +20,7 @@ sim_gic_8_sync_random         : Simulation of sbi_GIC with VIP - 8 lines, synchr
 sim_gic_8_sync_reset_values   : Simulation of sbi_GIC with VIP - 8 lines, synchronizer on every line - reset values of ISR, IMR and itm_o
 sim_gic_8_sync_rw1c           : Simulation of sbi_GIC with VIP - 8 lines, synchronizer on every line - ISR write 1 clears, write 0 has no effect
 sim_gic_8_sync_unmasked_itm   : Simulation of sbi_GIC with VIP - 8 lines, synchronizer on every line - only the unmasked line raises itm_o
+sim_gic_8_sync_w1c_collision  : Simulation of sbi_GIC with VIP - 8 lines, synchronizer on every line - event in the cycle of the write of 1 to its ISR bit, kept
 sim_it_ctrl                   : Simulation of it_ctrl - build only (scenarios of TESTS_LIST)
 sim_it_ctrl_edge              : Simulation of it_ctrl - rising edge latched until the acknowledge
 sim_it_ctrl_edge_ack          : Simulation of it_ctrl - rising edge in the cycle of the acknowledge kept

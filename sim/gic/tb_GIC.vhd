@@ -21,6 +21,8 @@
 --                               (tb_GIC_<name>_pkg), helpers in
 --                               tb_GIC_bfm_pkg, reset pulse before each
 --                               scenario
+-- 2026-12-04  1.2      mrosiere Monitors of the line pulses and of the isr
+--                               writes (scenario w1c_collision)
 -------------------------------------------------------------------------------
 
 library ieee;
@@ -79,10 +81,12 @@ architecture sim of tb_GIC is
   -- Bounds not starting at 0 on purpose : line i = its_i(i+1)
   signal its_i          : std_logic_vector(NB_LINES downto 1) := (others => '0');
   signal itm_o          : std_logic;
+  signal mon            : t_tb_mon  := (pulse_cyc => 0, write_cyc => 0);
+  signal cycle_cnt      : natural   := 0;
 
 begin
 
-  clock_generator(clk_i, clk_ena, 20 ns, "TB Clock");
+  clock_generator(clk_i, clk_ena, C_CLK_PERIOD, "TB Clock");
 
   dut : sbi_GIC
     generic map (
@@ -97,6 +101,27 @@ begin
       its_i           => its_i,
       itm_o           => itm_o
     );
+
+  -- Monitors : rising edge of an active line, of a software write of isr
+  -- (zero wait state target : the write is done on the edge with cs, we)
+  p_monitor : process (clk_i)
+  begin
+    if rising_edge(clk_i)
+    then
+      cycle_cnt <= cycle_cnt + 1;
+      if unsigned(its_i) /= 0
+      then
+        mon.pulse_cyc <= cycle_cnt;
+      end if;
+      if ((sbi_ini.cs = '1') and
+          (sbi_ini.we = '1') and
+          (sbi_tgt.ready = '1') and
+          (unsigned(sbi_ini.addr) = GIC_ISR))
+      then
+        mon.write_cyc <= cycle_cnt;
+      end if;
+    end if;
+  end process p_monitor;
 
   sbi_ini.cs    <= sbi_if.cs;
   sbi_ini.addr  <= std_logic_vector(sbi_if.addr);
@@ -125,7 +150,7 @@ begin
       do_reset(clk_i, arst_b_i);
 
       log(ID_LOG_HDR, "TEST " & integer'image(i) & "/" & integer'image(list_length(TESTS_LIST)) & " : " & list_item(TESTS_LIST, i), C_SCOPE);
-      run_test(list_item(TESTS_LIST, i), C_ITS_SYNC_ENABLE, clk_i, arst_b_i, sbi_if, its_i, itm_o);
+      run_test(list_item(TESTS_LIST, i), C_ITS_SYNC_ENABLE, clk_i, arst_b_i, sbi_if, its_i, itm_o, mon);
     end loop;
 
     report_alert_counters(FINAL);

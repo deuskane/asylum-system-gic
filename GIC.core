@@ -27,7 +27,8 @@ CAPI=2:
 #                               lint_ghdl_synth_* targets, it_ctrl testbench
 # 2026-12-04  3.0.0    mrosiere isr rw1c with priority "hw" (generators >= 2.12.0) : an event
 #                               in the cycle of a software clear is kept ; GIC_core isr_o
-#                               (its or isr_i) replaced by isr_set_o (its)
+#                               (its or isr_i) replaced by isr_set_o (its) ; scenario
+#                               w1c_collision
 #-----------------------------------------------------------------------------
 
 name        : asylum:system:GIC:3.0.0
@@ -81,6 +82,7 @@ filesets:
       - sim/gic/tb_GIC_mask_pending_pkg.vhd
       - sim/gic/tb_GIC_random_pkg.vhd
       - sim/gic/tb_GIC_async_reset_pkg.vhd
+      - sim/gic/tb_GIC_w1c_collision_pkg.vhd
       - sim/gic/tb_GIC_tests_pkg.vhd
       - sim/gic/tb_GIC.vhd
     file_type : vhdlSource-2008
@@ -373,12 +375,22 @@ targets:
       - SYNC_MASK=255
 
   #---------------------------------------
+  sim_gic_8_sync_w1c_collision:
+  #---------------------------------------
+    << : *sim_gic
+    description     : Simulation of sbi_GIC with VIP - 8 lines, synchronizer on every line - event in the cycle of the write of 1 to its ISR bit, kept
+    parameters      :
+      - TESTS_LIST=w1c_collision
+      - NB_LINES=8
+      - SYNC_MASK=255
+
+  #---------------------------------------
   sim_gic_8_nosync:
   #---------------------------------------
     << : *sim_gic
     description     : Simulation of sbi_GIC with VIP - 8 lines, no synchronizer
     parameters      :
-      - TESTS_LIST=reset_values,imr_rw,masked_latched,unmasked_itm,latency_pulse,rw1c,isr_set_again,mask_pending,random,async_reset
+      - TESTS_LIST=reset_values,imr_rw,masked_latched,unmasked_itm,latency_pulse,rw1c,isr_set_again,mask_pending,random,async_reset,w1c_collision
       - NB_LINES=8
       - SYNC_MASK=0
 
@@ -388,7 +400,7 @@ targets:
     << : *sim_gic
     description     : Simulation of sbi_GIC with VIP - 3 lines, synchronizer on lines 0 and 2
     parameters      :
-      - TESTS_LIST=reset_values,imr_rw,masked_latched,unmasked_itm,latency_pulse,rw1c,isr_set_again,mask_pending,random,async_reset
+      - TESTS_LIST=reset_values,imr_rw,masked_latched,unmasked_itm,latency_pulse,rw1c,isr_set_again,mask_pending,random,async_reset,w1c_collision
       - NB_LINES=3
       - SYNC_MASK=5
 
@@ -398,7 +410,7 @@ targets:
     << : *sim_gic
     description     : Simulation of sbi_GIC with VIP - 4 lines, synchronizer on lines 0 and 1 (asymmetric mask)
     parameters      :
-      - TESTS_LIST=reset_values,imr_rw,masked_latched,unmasked_itm,latency_pulse,rw1c,isr_set_again,mask_pending,random,async_reset
+      - TESTS_LIST=reset_values,imr_rw,masked_latched,unmasked_itm,latency_pulse,rw1c,isr_set_again,mask_pending,random,async_reset,w1c_collision
       - NB_LINES=4
       - SYNC_MASK=3
 
@@ -408,7 +420,7 @@ targets:
     << : *sim_gic
     description     : Simulation of sbi_GIC with VIP - 1 line with synchronizer
     parameters      :
-      - TESTS_LIST=reset_values,imr_rw,masked_latched,unmasked_itm,latency_pulse,rw1c,isr_set_again,mask_pending,random,async_reset
+      - TESTS_LIST=reset_values,imr_rw,masked_latched,unmasked_itm,latency_pulse,rw1c,isr_set_again,mask_pending,random,async_reset,w1c_collision
       - NB_LINES=1
       - SYNC_MASK=1
 

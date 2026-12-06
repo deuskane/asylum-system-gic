@@ -14,6 +14,7 @@
 -- Revisions  :
 -- Date        Version  Author   Description
 -- 2026-11-19  1.0      mrosiere Created (helpers of the tb_GIC sequencer)
+-- 2026-12-04  1.1      mrosiere t_tb_mon (scenario w1c_collision)
 -------------------------------------------------------------------------------
 
 library ieee;
@@ -29,6 +30,15 @@ use     bitvis_vip_sbi.sbi_bfm_pkg.all;
 package tb_GIC_bfm_pkg is
 
   constant C_TB_SCOPE  : string := "TB_GIC";
+  constant C_CLK_PERIOD: time   := 20 ns;
+
+  -- Monitors of tb_GIC : rising edges since the start of the simulation at
+  -- the last edge with an active line (its_i /= 0) and at the last software
+  -- write of isr
+  type t_tb_mon is record
+    pulse_cyc          : natural;
+    write_cyc          : natural;
+  end record t_tb_mon;
 
   -- Zero wait state target : any cycle with ready = '0' is an error
   constant C_SBI_CFG   : t_sbi_bfm_config := (
