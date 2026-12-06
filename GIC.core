@@ -25,9 +25,12 @@ CAPI=2:
 #                               GIC_core) ; lines mapped by position ; it_ctrl keeps an
 #                               edge coinciding with the ack ; lint_ghdl /
 #                               lint_ghdl_synth_* targets, it_ctrl testbench
+# 2026-12-04  3.0.0    mrosiere isr rw1c with priority "hw" (generators >= 2.12.0) : an event
+#                               in the cycle of a software clear is kept ; GIC_core isr_o
+#                               (its or isr_i) replaced by isr_set_o (its)
 #-----------------------------------------------------------------------------
 
-name        : asylum:system:GIC:2.0.0
+name        : asylum:system:GIC:3.0.0
 description : GIC Module
 
 #=========================================
@@ -59,7 +62,7 @@ filesets:
     file_type    : vhdlSource
     logical_name : asylum
     depend       :
-      - ">=asylum:utils:generators:2.8.0"
+      - ">=asylum:utils:generators:2.12.0"
       - asylum:utils:pkg
       - asylum:target:techmap
 

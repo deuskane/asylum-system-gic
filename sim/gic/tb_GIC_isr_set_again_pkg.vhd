@@ -6,14 +6,17 @@
 -- Author     : Mathieu Rosiere
 -------------------------------------------------------------------------------
 -- Description: Scenario isr_set_again of tb_GIC, from reset : for each line,
---              every line unmasked : an ISR bit cleared while its source is
---              active reads 0 during one cycle and is set again
+--              every line unmasked : a write of 1 to an ISR bit while its
+--              source is active has no effect (rw1c with priority "hw" : the
+--              set of the active source wins over the clear)
 -------------------------------------------------------------------------------
 -- Copyright (c) 2026
 -------------------------------------------------------------------------------
 -- Revisions  :
 -- Date        Version  Author   Description
 -- 2026-11-19  1.0      mrosiere Created (split of tb_GIC)
+-- 2026-12-04  1.1      mrosiere Priority "hw" : the bit is not cleared while
+--                               its source is active (was 0 during one cycle)
 -------------------------------------------------------------------------------
 
 library ieee;
@@ -33,8 +36,8 @@ use     work.tb_GIC_bfm_pkg.all;
 
 package tb_GIC_isr_set_again_pkg is
 
-  -- For each line, every line unmasked : an ISR bit cleared while its source
-  -- is active reads 0 during one cycle and is set again
+  -- For each line, every line unmasked : a write of 1 to an ISR bit while its
+  -- source is active has no effect, the bit is cleared once the source fell
   procedure run
     (signal   clk      : in    std_logic
     ;signal   sbi_if   : inout t_sbi_if
@@ -64,9 +67,9 @@ package body tb_GIC_isr_set_again_pkg is
       set_its(v_its, clk, its);
       settle (clk);
       wr (GIC_ISR, one_hot(i), "Clear line " & integer'image(i) & " while the source is active", clk, sbi_if);
-      -- The clear wins during one cycle, the active source sets the bit again on the next cycle
-      chk(GIC_ISR, x"00"      , "ISR bit cleared during one cycle", clk, sbi_if);
-      chk(GIC_ISR, one_hot(i) , "ISR bit set again (source still active)", clk, sbi_if);
+      -- The active source sets the bit in the cycle of the clear : the set wins
+      chk(GIC_ISR, one_hot(i) , "ISR bit not cleared (source active in the cycle of the clear)", clk, sbi_if);
+      chk(GIC_ISR, one_hot(i) , "ISR bit still set (source still active)", clk, sbi_if);
       wait until falling_edge(clk);
       chk_itm(itm, '1', "itm_o = 1 (source still active)");
       set_its(C_NONE, clk, its);

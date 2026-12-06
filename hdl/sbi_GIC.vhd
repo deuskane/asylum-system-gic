@@ -19,6 +19,8 @@
 -- 2025-07-04  0.1      mrosiere Created
 -- 2026-10-05  0.2      mrosiere Add assertions on the number of lines (<= 8)
 --                               and the ITS_SYNC_ENABLE length
+-- 2026-12-04  1.0      mrosiere isr rw1c with priority "hw" : an event in the
+--                               cycle of a software clear is kept
 -------------------------------------------------------------------------------
 
 library IEEE;
@@ -120,7 +122,7 @@ begin  -- architecture rtl
     itm_o     => itm_o           ,
     its_i     => its_sync        ,
     isr_i     => sw2hw.isr.value ,
-    isr_o     => hw2sw.isr.value ,
+    isr_set_o => hw2sw.isr.value ,
     imr_i     => sw2hw.imr.enable
     );
 

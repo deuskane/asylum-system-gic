@@ -17,6 +17,7 @@
 -- Revisions  :
 -- Date        Version  Author   Description
 -- 2025-07-31  1.0      mrosiere Created
+-- 2026-12-04  2.0      mrosiere GIC_core : isr_set_o (events) replaces isr_o
 -------------------------------------------------------------------------------
 library IEEE;
 use     IEEE.STD_LOGIC_1164.ALL;
@@ -48,7 +49,7 @@ component GIC_core is
 
     -- IT Bank
     isr_i            : in  std_logic_vector; -- Interruption Statut register (Current)
-    isr_o            : out std_logic_vector; -- Interruption Statut register (Next)
+    isr_set_o        : out std_logic_vector; -- Interruption Statut register : bits to set (events)
     imr_i            : in  std_logic_vector  -- Interruption Mask   register (Current)
     );
 
