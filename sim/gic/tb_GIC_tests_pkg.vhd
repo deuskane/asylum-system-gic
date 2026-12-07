@@ -14,6 +14,7 @@
 -- Revisions  :
 -- Date        Version  Author   Description
 -- 2026-11-19  1.0      mrosiere Created (split of tb_GIC)
+-- 2026-12-04  1.1      mrosiere Scenario w1c_collision (monitors mon)
 -------------------------------------------------------------------------------
 
 library ieee;
@@ -34,7 +35,7 @@ use     work.tb_GIC_bfm_pkg.all;
 package tb_GIC_tests_pkg is
 
   -- Names of the scenarios (valid items of TESTS_LIST)
-  constant C_TESTS : string := "reset_values,imr_rw,masked_latched,unmasked_itm,latency_pulse,rw1c,isr_set_again,mask_pending,random,async_reset";
+  constant C_TESTS : string := "reset_values,imr_rw,masked_latched,unmasked_itm,latency_pulse,rw1c,isr_set_again,mask_pending,random,async_reset,w1c_collision";
 
   -- Run the scenario name
   procedure run_test
@@ -45,6 +46,7 @@ package tb_GIC_tests_pkg is
     ;signal   sbi_if   : inout t_sbi_if
     ;signal   its      : out   std_logic_vector
     ;signal   itm      : in    std_logic
+    ;signal   mon      : in    t_tb_mon
     );
 
 end package tb_GIC_tests_pkg;
@@ -59,6 +61,7 @@ package body tb_GIC_tests_pkg is
     ;signal   sbi_if   : inout t_sbi_if
     ;signal   its      : out   std_logic_vector
     ;signal   itm      : in    std_logic
+    ;signal   mon      : in    t_tb_mon
     ) is
   begin
     if    string_eq(name, "reset_values")
@@ -91,6 +94,9 @@ package body tb_GIC_tests_pkg is
     elsif string_eq(name, "async_reset")
     then
       work.tb_GIC_async_reset_pkg.run(clk, arst_b, sbi_if, its, itm);
+    elsif string_eq(name, "w1c_collision")
+    then
+      work.tb_GIC_w1c_collision_pkg.run(its_sync, clk, sbi_if, its, mon);
     else
       alert(TB_ERROR, "Unknown test " & name, C_TB_SCOPE);
     end if;

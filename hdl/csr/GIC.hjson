@@ -13,6 +13,7 @@
             swaccess     : "rw1c",
             hwaccess     : "rw",
             hwtype       : "reg",
+            priority     : "hw",
 
             fields: [
                 {

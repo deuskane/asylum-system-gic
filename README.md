@@ -148,7 +148,7 @@ Top-level entity: **`sbi_GIC`** ([hdl/sbi_GIC.vhd](hdl/sbi_GIC.vhd)), component 
 |------|-----------|------|-------------|
 | `its_i` | in | std_logic_vector (unconstrained) | Interrupt sources, mapped by position (rightmost element = bit 0), at most `isr_i'length` (assertion) |
 | `isr_i` | in | std_logic_vector (unconstrained) | Current value of the status register |
-| `isr_o` | out | std_logic_vector (unconstrained) | Next value of the status register: `its or isr_i` (raw lines, not masked) |
+| `isr_set_o` | out | std_logic_vector (unconstrained) | Bits to set in the status register: `its` (raw lines, not masked), for a `csr_reg` `rw1c` with `priority: hw` (`hw_we = '1'`, `hw_wd = isr_set_o`) |
 | `imr_i` | in | std_logic_vector (unconstrained) | Current value of the mask register |
 | `itm_o` | out | std_logic | `OR(isr_i and imr_i)` |
 
@@ -212,16 +212,16 @@ Figures of the `syn_*` targets (`make nonreg_syn`, see [Targets](#targets)): [sy
 
 ### Interrupt flow
 
-- `isr_next = its or isr`, written by the hardware every cycle: every line is latched, masked or not, and a bit stays set until software writes 1 to it. Software can poll `isr` with the lines masked, and an event that occurs while its line is masked is not lost.
+- `isr_next = (isr and not clear) or its`: the hardware sets the bits of the active lines every cycle (`rw1c` with `priority: hw`), every line is latched, masked or not, and a bit stays set until software writes 1 to it. Software can poll `isr` with the lines masked, and an event that occurs while its line is masked is not lost.
 - `itm_o = OR(isr and imr)`: the output follows the registered `isr`, one cycle after the line (three with the synchronizer), so a 1-cycle pulse is enough. Masking a pending line drops `itm_o` (critical section), unmasking it raises `itm_o` again: clear the pending bits to ignore before unmasking a line.
-- The lines are level-sensitive: a bit cleared while its line is still active is set again on the next cycle. Clear the source first, then the `isr` bit.
+- The lines are level-sensitive: a write of 1 to a bit while its line is still active has no effect (the set wins). Clear the source first, then the `isr` bit.
 - Lines without synchronizer (`ITS_SYNC_ENABLE(i) = '0'`) must already be synchronous to `clk_i`.
 
 ![Interrupt on line 0 with the synchronizer](doc/GIC-interrupt.svg)
 
 ### Write 1 to clear and new events
 
-In the cycle of a software write of `isr`, the software clear has priority over a new event on the same bit (`rw1c` model of `csr_reg`, as the W1C registers of OpenTitan and the default `precedence = sw` of SystemRDL). Write 1 only to the bits whose event has been handled, typically the bits read and served: an event on a bit already set merges with the one being acknowledged (as any event between the read of `isr` and the write), while a write of 1 to a bit still at 0 can clear an event that the software has not seen yet. A constant mask (0xFF) is safe only when the handler has served every source and holds them inactive during the write.
+In the cycle of a software write of `isr`, a new event on the same bit has priority over the software clear (`rw1c` model of `csr_reg` with `priority: hw`, regtool >= 2.12.0): the bit stays set, so no event is lost, even when it comes exactly with the acknowledge of the previous one. Write 1 only to the bits whose event has been handled, typically the bits read and served: an event on a bit already set merges with the one being acknowledged (as any event between the read of `isr` and the write), while a write of 1 to a bit still at 0 can clear an event that the software has not seen yet. A constant mask (0xFF) is safe only when the handler has served every source and holds them inactive during the write.
 
 ### it_ctrl
 
@@ -320,10 +320,11 @@ The scenarios are chosen at run time with the generic `TESTS_LIST`: names separa
 | `unmasked_itm` | 48 (6 × N) | For each line, unmasked alone with every line active: every line is latched, only the unmasked one raises `itm_o`, the bits stay set after the lines fall, clearing the unmasked bit drops `itm_o` while the masked bits stay pending |
 | `latency_pulse` | 24 (3 × N) | For each line: latency `its_i` -> `itm_o` (1 cycle without synchronizer, 3 with it) and capture of a 1-cycle pulse |
 | `rw1c` | 6 | `isr` rw1c: a write of 0 has no effect, 0x55 / 0xAA clear the even / odd bits, `itm_o` = OR(`isr`) |
-| `isr_set_again` | 32 (4 × N) | For each line: a bit cleared while its line is active reads 0 during one cycle and is set again |
+| `isr_set_again` | 32 (4 × N) | For each line: a write of 1 to a bit while its line is active has no effect (the set wins), the bit is cleared once the line fell |
 | `mask_pending` | 11 | Masking pending lines drops `itm_o` without clearing them, unmasking raises it again; masked active lines and masked 1-cycle pulses are latched, unmasking them raises `itm_o` (no event lost) |
 | `random` | 96 | 32 random `imr` / line patterns checked against `isr = OR(its)` and `itm_o = OR(isr and imr)`, with random clears |
 | `async_reset` | 4 | Every line latched and unmasked, then a reset pulse: `isr`, `imr` and `itm_o` back to 0 |
+| `w1c_collision` | 14 | A one cycle event on line 0 swept from 0 to 10 cycles after the request, the write of 1 to `isr` bit 0 3 cycles after it: an event before the write is cleared, an event in the cycle of the write or after it stays in `isr`; each order is reached at least once |
 
 `tb_it_ctrl`:
 
@@ -332,7 +333,7 @@ The scenarios are chosen at run time with the generic `TESTS_LIST`: names separa
 | `edge` | 9 | `it_val_o` is a register output (still 0 before the clock edge); a rising edge is latched until the acknowledge, a level that stays high is not latched again, a new edge is |
 | `edge_ack` | 3 | A rising edge in the cycle of the acknowledge is kept |
 
-The testbenches were validated with 20 RTL mutants (scratch copies, each scenario run alone): every mutant is killed by at least one scenario. The mapping of `ITS_SYNC_ENABLE` by position is only checked by the asymmetric configuration `sim_gic_4_mixed`.
+The testbenches were validated with 20 RTL mutants (scratch copies, each scenario run alone): every mutant is killed by at least one scenario. The RTL of 2.0.0 (`isr_o = its or isr_i`, `rw1c` with priority `sw`) is killed by `w1c_collision` and `isr_set_again`. The mapping of `ITS_SYNC_ENABLE` by position is only checked by the asymmetric configuration `sim_gic_4_mixed`.
 
 ### Targets
 
@@ -340,11 +341,11 @@ The testbenches were validated with 20 RTL mutants (scratch copies, each scenari
 |--------|----------|-------------|
 | `default` | `sbi_GIC` | HDL fileset + CSR generation (not a simulation) |
 | `sim_gic_8_sync` | `tb_GIC` | Reference configuration, 8 lines with a synchronizer on every line: build and elaboration only (`TESTS_LIST` empty), base of the scenario targets and of the list runs |
-| `sim_gic_8_sync_<name>` | `tb_GIC` | One target per scenario: `sim_gic_8_sync_reset_values`, `_imr_rw`, `_masked_latched`, `_unmasked_itm`, `_latency_pulse`, `_rw1c`, `_isr_set_again`, `_mask_pending`, `_random`, `_async_reset` (233 checks in all) |
-| `sim_gic_8_nosync` | `tb_GIC` | 8 lines, no synchronizer, every scenario (233 checks) |
-| `sim_gic_3_mixed` | `tb_GIC` | 3 lines, synchronizer on lines 0 and 2, every scenario (168 checks) |
-| `sim_gic_4_mixed` | `tb_GIC` | 4 lines, synchronizer on lines 0 and 1, every scenario (181 checks; asymmetric: a reversed mapping of `ITS_SYNC_ENABLE` changes the latencies) |
-| `sim_gic_1_sync` | `tb_GIC` | 1 line with synchronizer, every scenario (142 checks) |
+| `sim_gic_8_sync_<name>` | `tb_GIC` | One target per scenario: `sim_gic_8_sync_reset_values`, `_imr_rw`, `_masked_latched`, `_unmasked_itm`, `_latency_pulse`, `_rw1c`, `_isr_set_again`, `_mask_pending`, `_random`, `_async_reset`, `_w1c_collision` (247 checks in all) |
+| `sim_gic_8_nosync` | `tb_GIC` | 8 lines, no synchronizer, every scenario (247 checks) |
+| `sim_gic_3_mixed` | `tb_GIC` | 3 lines, synchronizer on lines 0 and 2, every scenario (182 checks) |
+| `sim_gic_4_mixed` | `tb_GIC` | 4 lines, synchronizer on lines 0 and 1, every scenario (195 checks; asymmetric: a reversed mapping of `ITS_SYNC_ENABLE` changes the latencies) |
+| `sim_gic_1_sync` | `tb_GIC` | 1 line with synchronizer, every scenario (156 checks) |
 | `sim_it_ctrl` | `tb_it_ctrl` | Build and elaboration only (`TESTS_LIST` empty) |
 | `sim_it_ctrl_<name>` | `tb_it_ctrl` | One target per scenario: `sim_it_ctrl_edge`, `sim_it_ctrl_edge_ack` (12 checks in all) |
 | `lint_ghdl` | `asylum.sbi_GIC_wrapper` | GHDL `-Wall` analysis of the sources and elaboration of [syn/sbi_GIC_wrapper.vhd](syn/sbi_GIC_wrapper.vhd) (`sbi_GIC` with flat SBI ports) |
@@ -374,15 +375,15 @@ To run a list of scenarios, build the testbench once, then run the list without 
 
 ```bash
 make sim_gic_8_sync              # build and elaboration (TESTS_LIST empty)
-fusesoc --cores-root . run --build-root build --no-export --run --target sim_gic_8_sync asylum:system:GIC:2.0.0 --TESTS_LIST=rw1c,random,rw1c
+fusesoc --cores-root . run --build-root build --no-export --run --target sim_gic_8_sync asylum:system:GIC:3.0.0 --TESTS_LIST=rw1c,random,rw1c
 make sim_it_ctrl
-fusesoc --cores-root . run --build-root build --no-export --run --target sim_it_ctrl asylum:system:GIC:2.0.0 --TESTS_LIST=edge_ack,edge
+fusesoc --cores-root . run --build-root build --no-export --run --target sim_it_ctrl asylum:system:GIC:3.0.0 --TESTS_LIST=edge_ack,edge
 ```
 
 or in the build directory of the target. `EXTRA_OPTIONS` replaces every generic set by the target: repeat the generics of the configuration, else their default values apply (`SYNC_MASK=0`):
 
 ```bash
-cd build/asylum_system_GIC_2.0.0/sim_gic_8_sync-ghdl
+cd build/asylum_system_GIC_3.0.0/sim_gic_8_sync-ghdl
 make run EXTRA_OPTIONS="-gTESTS_LIST=rw1c,random,rw1c -gNB_LINES=8 -gSYNC_MASK=255"
 ```
 

@@ -11,12 +11,19 @@
 -- Standard   : VHDL'87
 -------------------------------------------------------------------------------
 -- Description:
+--  Combinational part of an interrupt bank : the events to set in the
+--  status register (isr_set_o, for a csr_reg rw1c with priority "hw" : an
+--  event in the cycle of a software clear is kept) and the merged
+--  interrupt itm_o = OR(isr and imr).
 -------------------------------------------------------------------------------
 -- Copyright (c) 2017
 -------------------------------------------------------------------------------
 -- Revisions  :
 -- Date        Version  Author  Description
 -- 2025-07-04  0.1      mrosiere Created
+-- 2026-12-04  1.0      mrosiere isr_o (its or isr_i) replaced by isr_set_o
+--                               (its) : the status register is a rw1c with
+--                               priority "hw" (regtool >= 2.12.0)
 -------------------------------------------------------------------------------
 
 library IEEE;
@@ -39,7 +46,7 @@ entity GIC_core is
 
     -- IT Bank
     isr_i            : in  std_logic_vector; -- Interruption Statut register (Current)
-    isr_o            : out std_logic_vector; -- Interruption Statut register (Next)
+    isr_set_o        : out std_logic_vector; -- Interruption Statut register : bits to set (events)
     imr_i            : in  std_logic_vector  -- Interruption Mask   register (Current)
     );
 
@@ -52,7 +59,6 @@ architecture rtl of GIC_core is
   alias    its_n : std_logic_vector(its_i'length-1 downto 0) is its_i;
 
   signal   its : std_logic_vector(isr_i'range);
-  signal   isr : std_logic_vector(isr_i'range);
   
 begin  -- architecture rtl
 
@@ -63,11 +69,11 @@ begin  -- architecture rtl
     report "GIC_core : its_i has "&integer'image(its_i'length)&" lines, the ISR has only "&integer'image(isr_i'length)&" bits"
     severity failure;
 
-  its   <= std_logic_vector(resize(unsigned(its_n), its'length));
+  its       <= std_logic_vector(resize(unsigned(its_n), its'length));
   -- The ISR latches the raw events (masked lines included : polling possible,
-  -- no event lost while masked), the IMR only masks the merged output
-  isr   <= its or isr_i;
-  isr_o <= isr;
+  -- no event lost while masked), the IMR only masks the merged output. The
+  -- ISR keeps its bits (rw1c, priority "hw") : only the events are given
+  isr_set_o <= its;
   itm_o <= reduce_or(isr_i and imr_i);
 
 end architecture rtl;
