@@ -340,22 +340,22 @@ The testbenches were validated with 20 RTL mutants (scratch copies, each scenari
 | Target | Toplevel | Description |
 |--------|----------|-------------|
 | `default` | `sbi_GIC` | HDL fileset + CSR generation (not a simulation) |
-| `sim_gic_8_sync` | `tb_GIC` | Reference configuration, 8 lines with a synchronizer on every line: build and elaboration only (`TESTS_LIST` empty), base of the scenario targets and of the list runs |
+| `_sim_gic_8_sync` | `tb_GIC` | Reference configuration, 8 lines with a synchronizer on every line: build and elaboration only (`TESTS_LIST` empty, no check), base of the scenario targets and of the list runs |
 | `sim_gic_8_sync_<name>` | `tb_GIC` | One target per scenario: `sim_gic_8_sync_reset_values`, `_imr_rw`, `_masked_latched`, `_unmasked_itm`, `_latency_pulse`, `_rw1c`, `_isr_set_again`, `_mask_pending`, `_random`, `_async_reset`, `_w1c_collision` (247 checks in all) |
 | `sim_gic_8_nosync` | `tb_GIC` | 8 lines, no synchronizer, every scenario (247 checks) |
 | `sim_gic_3_mixed` | `tb_GIC` | 3 lines, synchronizer on lines 0 and 2, every scenario (182 checks) |
 | `sim_gic_4_mixed` | `tb_GIC` | 4 lines, synchronizer on lines 0 and 1, every scenario (195 checks; asymmetric: a reversed mapping of `ITS_SYNC_ENABLE` changes the latencies) |
 | `sim_gic_1_sync` | `tb_GIC` | 1 line with synchronizer, every scenario (156 checks) |
-| `sim_it_ctrl` | `tb_it_ctrl` | Build and elaboration only (`TESTS_LIST` empty) |
+| `_sim_it_ctrl` | `tb_it_ctrl` | Build and elaboration only (`TESTS_LIST` empty, no check) |
 | `sim_it_ctrl_<name>` | `tb_it_ctrl` | One target per scenario: `sim_it_ctrl_edge`, `sim_it_ctrl_edge_ack` (12 checks in all) |
 | `lint_ghdl` | `asylum.sbi_GIC_wrapper` | GHDL `-Wall` analysis of the sources and elaboration of [syn/sbi_GIC_wrapper.vhd](syn/sbi_GIC_wrapper.vhd) (`sbi_GIC` with flat SBI ports) |
 | `lint_ghdl_synth_<config>` | `asylum.sbi_GIC_wrapper` | `ghdl --synth` check (no latch, synthesizable) of 4 configurations: `default` (8 lines, no synchronizer), `sync8` (8 lines with synchronizer), `mixed3` (3 lines, `ITS_SYNC_ENABLE = 101`), `sync1` (1 line with synchronizer) |
 | `lint_ghdl_synth_it_ctrl` | `asylum.it_ctrl` | `ghdl --synth` check of `it_ctrl` |
 | `syn_<config>` | `asylum.sbi_GIC_wrapper`, `asylum.it_ctrl` | Synthesis with Yosys, Artix-7 and sky130 (see [Resources](#resources)), same configurations as `lint_ghdl_synth_*`: `syn_default`, `syn_sync8`, `syn_mixed3`, `syn_sync1`, `syn_it_ctrl` |
 
-The reference configuration of a testbench has a build-only base target and one target per scenario: one CI job per scenario, a failure is isolated. Every other configuration has one target that runs its whole list: the `TEST <i>/<N>` header names a failing scenario. FuseSoC replaces the `parameters` list of an inherited target, so each target repeats the generics of its configuration.
+The reference configuration of a testbench has a build-only base target (`_sim_gic_8_sync`, `_sim_it_ctrl`) and one target per scenario: one CI job per scenario, a failure is isolated. Every other configuration has one target that runs its whole list: the `TEST <i>/<N>` header names a failing scenario. FuseSoC replaces the `parameters` list of an inherited target, so each target repeats the generics of its configuration.
 
-Every `sim_*`, `lint_*` and `syn_*` target is a job of the [GitHub CI](https://github.com/deuskane/asylum-system-gic/actions/workflows/ci.yml), run in the [asylum-env](https://github.com/deuskane/asylum-ci) image (GHDL, FuseSoC, UVVM, Yosys). The `sim`, `lint` and `syn` badges count the passed and failed targets of the last run on `main`.
+Every `sim_*`, `lint_*` and `syn_*` target is a job of the [GitHub CI](https://github.com/deuskane/asylum-system-gic/actions/workflows/ci.yml), run in the [asylum-env](https://github.com/deuskane/asylum-ci) image (GHDL, FuseSoC, UVVM, Yosys). The `sim`, `lint` and `syn` badges count the passed and failed targets of the last run on `main`. Build-only targets start with `_`: they are not in the CI nor in `make nonreg_sim`, run them with `make _sim_<name>`.
 
 ### How to Run
 
@@ -374,16 +374,16 @@ make TARGETS_FILTER=^sim_it_ctrl nonreg_sim
 To run a list of scenarios, build the testbench once, then run the list without recompiling, either with FuseSoC (same `--build-root` and `--no-export` as the Makefile, so that the build of the target is reused; any generic of the target can be overridden after the VLNV):
 
 ```bash
-make sim_gic_8_sync              # build and elaboration (TESTS_LIST empty)
-fusesoc --cores-root . run --build-root build --no-export --run --target sim_gic_8_sync asylum:system:GIC:3.0.0 --TESTS_LIST=rw1c,random,rw1c
-make sim_it_ctrl
-fusesoc --cores-root . run --build-root build --no-export --run --target sim_it_ctrl asylum:system:GIC:3.0.0 --TESTS_LIST=edge_ack,edge
+make _sim_gic_8_sync             # build and elaboration (TESTS_LIST empty)
+fusesoc --cores-root . run --build-root build --no-export --run --target _sim_gic_8_sync asylum:system:GIC:3.0.0 --TESTS_LIST=rw1c,random,rw1c
+make _sim_it_ctrl
+fusesoc --cores-root . run --build-root build --no-export --run --target _sim_it_ctrl asylum:system:GIC:3.0.0 --TESTS_LIST=edge_ack,edge
 ```
 
 or in the build directory of the target. `EXTRA_OPTIONS` replaces every generic set by the target: repeat the generics of the configuration, else their default values apply (`SYNC_MASK=0`):
 
 ```bash
-cd build/asylum_system_GIC_3.0.0/sim_gic_8_sync-ghdl
+cd build/asylum_system_GIC_3.0.0/_sim_gic_8_sync-ghdl
 make run EXTRA_OPTIONS="-gTESTS_LIST=rw1c,random,rw1c -gNB_LINES=8 -gSYNC_MASK=255"
 ```
 
